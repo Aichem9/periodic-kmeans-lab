@@ -1,6 +1,6 @@
 // 학번 진입 · 활동 기록 저장 · AI 피드백 (Vercel API ↔ Supabase)
 (function () {
-  const LS_T = 'kmlab_token', LS_S = 'kmlab_sid';
+  const LS_T = 'kmlab_token', LS_S = 'kmlab_who', LS_SCH = 'kmlab_school';
   const QUESTIONS = [
     '기준 1(원자가 전자 수 × 전기음성도)과 기준 2(원자 번호 × 원자량)의 족 일치율이 다른 까닭은 무엇일까?',
     '초기 중심점을 다르게 놓았을 때 결과가 달라졌는가? 달라졌다면(또는 같았다면) 그 까닭은 무엇일까?',
@@ -8,7 +8,8 @@
     'AI가 만든 무리가 과학적으로 의미 있으려면 사람이 무엇을 정해 주어야 할까?'
   ];
   const CRIT_NAME = { A: '기준 1', B: '기준 2', C: '기준 3' };
-  let token = localStorage.getItem(LS_T), sid = localStorage.getItem(LS_S);
+  let token = localStorage.getItem(LS_T), sid = null;
+  try { sid = JSON.parse(localStorage.getItem(LS_S) || 'null'); } catch (_) {}
   let initMethod = 'random', saved = false;
 
   const $ = (id) => document.getElementById(id);
@@ -24,19 +25,25 @@
     return data;
   }
 
-  // ---------- 진입 화면 ----------
+  // ---------- 진입 화면: 수업 코드 + 학교 + 학번 ----------
   function buildOverlay() {
+    const urlCode = (new URLSearchParams(location.search).get('code') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
     const o = document.createElement('div');
     o.id = 'kl-overlay';
     o.className = 'fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4';
     o.innerHTML = `
-      <form id="kl-login" class="w-full max-w-sm bg-white rounded-2xl shadow-2xl p-6 space-y-4">
+      <form id="kl-login" class="w-full max-w-sm bg-white rounded-2xl shadow-2xl p-6 space-y-3">
         <div>
           <div class="text-xs font-bold text-indigo-700">원소의 주기성 × AI 군집화(K-평균) 실습실</div>
-          <h2 class="text-lg font-bold text-slate-900 mt-1">학번으로 들어가기</h2>
-          <p class="text-xs text-slate-500 mt-1 leading-relaxed">학번을 입력하면 실습 기록과 AI 피드백이 저장됩니다. 다른 사람의 학번으로 들어가지 마세요.</p>
+          <h2 class="text-lg font-bold text-slate-900 mt-1">수업에 들어가기</h2>
+          <p class="text-xs text-slate-500 mt-1 leading-relaxed">선생님이 알려 준 수업 코드와 내 학교, 학번을 입력한다. 실습 기록과 AI 피드백은 선생님에게 전달된다. 다른 사람의 학번으로 들어가지 않는다.</p>
         </div>
-        <input id="kl-sid" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="예: 10105" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-base font-mono-code focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        <label class="block text-[11px] font-bold text-slate-600">수업 코드 (6자리)
+          <input id="kl-code" maxlength="6" autocomplete="off" value="${esc(urlCode)}" placeholder="예: K7P2QX" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-base font-mono-code uppercase tracking-[0.3em] focus:outline-none focus:ring-2 focus:ring-indigo-500"></label>
+        <label class="block text-[11px] font-bold text-slate-600">학교
+          <input id="kl-school" maxlength="40" autocomplete="off" value="${esc(localStorage.getItem(LS_SCH) || '')}" placeholder="예: 인창고등학교" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></label>
+        <label class="block text-[11px] font-bold text-slate-600">학번
+          <input id="kl-no" inputmode="numeric" maxlength="20" autocomplete="off" placeholder="예: 10105" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-slate-300 text-base font-mono-code focus:outline-none focus:ring-2 focus:ring-indigo-500"></label>
         <p id="kl-login-err" class="text-xs text-rose-700 min-h-[1rem]"></p>
         <button class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold">들어가기</button>
       </form>`;
@@ -45,14 +52,14 @@
       e.preventDefault();
       const btn = e.submitter; btn.disabled = true; $('kl-login-err').textContent = '';
       try {
-        const d = await api('login', { sid: $('kl-sid').value });
-        token = d.token; sid = d.sid;
-        localStorage.setItem(LS_T, token); localStorage.setItem(LS_S, sid);
+        const d = await api('join', { code: $('kl-code').value, school: $('kl-school').value, no: $('kl-no').value });
+        token = d.token; sid = { code: d.code, school: d.school, no: d.no, title: d.title };
+        localStorage.setItem(LS_T, token); localStorage.setItem(LS_S, JSON.stringify(sid)); localStorage.setItem(LS_SCH, d.school);
         o.remove(); onLoggedIn();
       } catch (err) { $('kl-login-err').textContent = err.message; }
       btn.disabled = false;
     });
-    setTimeout(() => $('kl-sid')?.focus(), 50);
+    setTimeout(() => (urlCode ? (localStorage.getItem(LS_SCH) ? $('kl-no') : $('kl-school')) : $('kl-code'))?.focus(), 50);
   }
 
   function logout(msg) {
@@ -70,7 +77,8 @@
       const u = document.createElement('div');
       u.id = 'kl-user';
       u.className = 'mt-2 flex items-center gap-2 text-xs';
-      u.innerHTML = `<span class="px-2.5 py-1 rounded-full bg-white/10 border border-white/20 text-slate-100 font-mono-code">학번 ${esc(sid)}</span>
+      u.innerHTML = `<span class="px-2.5 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-100">${esc(sid.title || '')} <span class="font-mono-code">${esc(sid.code)}</span></span>
+        <span class="px-2.5 py-1 rounded-full bg-white/10 border border-white/20 text-slate-100">${esc(sid.school)} · <span class="font-mono-code">${esc(sid.no)}</span></span>
         <span id="kl-save" class="text-emerald-300"></span>
         <button id="kl-out" class="ml-auto px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-slate-100">나가기</button>`;
       head.appendChild(u);
@@ -123,6 +131,11 @@
   async function loadHistory() {
     try {
       const h = await api('history', { token });
+      const ai = h.ai || {};
+      $('kl-send').disabled = !ai.ready;
+      $('kl-send-msg').textContent = !ai.ready
+        ? (ai.enabled === false ? '선생님이 AI 피드백을 잠시 꺼 두었습니다.' : '선생님이 AI 피드백을 켜면 사용할 수 있습니다.')
+        : `오늘 남은 AI 피드백 ${ai.remaining}번`;
       $('kl-runs').innerHTML = (h.runs || []).map(r => `<tr><td class="py-1.5 px-2">${fmt(r.created_at)}</td><td class="px-2 text-center">${CRIT_NAME[r.criterion] || esc(r.criterion)}</td><td class="px-2 text-center">${r.k}</td><td class="px-2 text-center">${r.iterations}</td><td class="px-2 text-center font-mono-code">${Number(r.accuracy).toFixed(1)}%</td><td class="px-2 text-center">${r.init_method === 'click' ? '직접' : '랜덤'}</td></tr>`).join('')
         || '<tr><td colspan="6" class="py-3 text-center text-slate-400">아직 기록이 없습니다. 실습실에서 수렴까지 돌려 보세요.</td></tr>';
       $('kl-refl').innerHTML = (h.reflections || []).map(f => `<details class="border border-slate-200 rounded-xl p-3 text-xs"><summary class="cursor-pointer font-bold text-slate-700">${fmt(f.created_at)} · ${esc(f.question.slice(0, 40))}…</summary><p class="mt-2 text-slate-600 whitespace-pre-line"><b>내 답:</b> ${esc(f.answer)}</p><p class="mt-2 text-indigo-900 whitespace-pre-line"><b>AI 피드백:</b> ${esc(f.ai_feedback)}</p></details>`).join('')
@@ -138,8 +151,8 @@
     try {
       const d = await api('feedback', { token, question: q, answer: a });
       $('kl-fb').textContent = d.feedback; $('kl-fb').classList.remove('hidden');
-      msg.textContent = `저장했습니다. 오늘 남은 피드백 ${d.remaining}번.`;
-      loadHistory();
+      loadHistory().then(() => { msg.textContent = `저장했습니다. 오늘 남은 AI 피드백 ${d.remaining}번`; });
+      return;
     } catch (e) { msg.textContent = e.message; }
     btn.disabled = false;
   }

@@ -1,16 +1,17 @@
 # 원소의 주기성 × AI 군집화(K-평균) 실습실
 
 2022 개정 통합과학1 [10통과1-02-03] 원소의 주기성과 AI 군집화(K-평균) 원리를 연결한 웹 실습 도구이다.
-학생은 학번으로 들어와 실습하고, 실행 기록과 탐구 답변·AI 피드백이 Supabase에 저장된다.
+전국의 선생님이 각자 수업 코드를 만들어 쓰는 구조이다.
 
-## 화면
-- `/` 학생 실습실: 학번 진입 → 활동 1~4(기준 선택, 초기 중심점, 무리 배정·평균 이동, 족 일치율) → 활동 5(탐구 질문 답변과 AI 피드백)
-- `/teacher.html` 교사용: 학번 명단 관리, 학생별 요약, 답변·피드백 조회, CSV 내려받기
+## 사용 흐름
+- **선생님** `/teacher.html`: 수업 이름과 비밀번호로 6자리 수업 코드를 만든다. 코드와 비밀번호로 다시 들어와 자기 수업 기록만 본다. 자기 Claude API 키를 넣으면 이 수업 학생의 탐구 답에 AI 피드백이 자동으로 만들어진다(사용료는 그 키의 계정 부담). 학생 입장 열기·닫기, 학생 삭제, CSV 내려받기를 할 수 있다.
+- **학생** `/`: 수업 코드, 학교, 학번을 입력해 들어온다. `/?code=코드` 주소나 교사 화면의 QR로 들어오면 코드가 미리 채워진다. 수렴할 때마다 실행 기록이 저장되고, 활동 5에서 탐구 질문에 답하면 AI 피드백을 받는다.
 
 ## 구조
 - 정적 파일: `index.html`, `lab-online.js`, `teacher.html`
-- Vercel 함수(`api/`): `login`, `run`, `history`, `feedback`(Claude API), `teacher`
-- Supabase: `roster`, `runs`, `reflections`, `app_config` 표. 모든 표는 RLS로 막혀 있고, 서버 비밀값을 확인하는 RPC 함수로만 읽고 쓴다.
+- Vercel 함수(`api/`): `join`, `run`, `history`, `feedback`(Claude API), `teacher`
+- Supabase 표: `classes`(수업, 비밀번호 해시, 암호화한 API 키, AI 설정), `students`(수업·학교·학번), `runs`, `reflections`, `app_config`
+- 모든 표는 RLS로 막혀 있고, 서버 비밀값을 확인하는 RPC 함수로만 읽고 쓴다. API 키는 AES-256-GCM으로 암호화해 저장한다.
 
 ## Vercel 환경 변수
 | 이름 | 내용 |
@@ -18,11 +19,7 @@
 | `SUPABASE_URL` | Supabase 프로젝트 주소 |
 | `SUPABASE_KEY` | Supabase publishable 키 |
 | `APP_SECRET` | DB `app_config.server_secret`과 같은 값 |
-| `SESSION_SECRET` | 학생 접속 토큰 서명용 임의 문자열 |
-| `ANTHROPIC_API_KEY` | Claude API 키 (AI 피드백) |
-| `TEACHER_PASSWORD` | 교사용 화면 비밀번호 |
-| `ANTHROPIC_MODEL` | 선택. 기본 `claude-sonnet-5-5` |
-| `FEEDBACK_DAILY_LIMIT` | 선택. 학생 1명당 24시간 AI 피드백 횟수, 기본 10 |
+| `SESSION_SECRET` | 접속 토큰 서명과 API 키 암호화에 쓰는 임의 문자열(바꾸면 저장된 키를 다시 넣어야 한다) |
 
 ## 데이터
 - 대표 원소 12종: Li·Na·K·Rb / F·Cl·Br·I / He·Ne·Ar·Kr
