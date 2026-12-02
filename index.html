@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>원소의 주기성 × AI 군집화(K-평균) 실습실</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Pretendard & Noto Sans KR & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Pretendard', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .tab-btn {
+      transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .tab-btn.active {
+      background: linear-gradient(135deg, #312e81 0%, #0f766e 100%);
+      color: #ffffff;
+      border-color: transparent;
+      box-shadow: 0 6px 16px rgba(49, 46, 129, 0.28);
+    }
+    .tab-btn.active .new-badge {
+      background-color: #fbbf24;
+      color: #1e1b4b;
+    }
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border-radius: 0.75rem;
+    }
+    @keyframes scanPulse {
+      0%, 100% { opacity: 0.85; }
+      50% { opacity: 0.4; }
+    }
+    .animate-scan {
+      animation: scanPulse 1.4s infinite ease-in-out;
+    }
+    /* 커스텀 레인지 슬라이더 */
+    input[type="range"] {
+      accent-color: #4f46e5;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-indigo-100 selection:text-indigo-900">
+  <header class="bg-gradient-to-r from-slate-950 via-indigo-950 to-slate-900 text-white border-b border-slate-800 shadow-lg">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+      <div class="flex flex-wrap items-center gap-2 mb-1">
+        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-500/20 text-indigo-200 border border-indigo-400/30">AI 군집화 · K-평균</span>
+        <span class="text-slate-400 text-xs font-bold">×</span>
+        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">통합과학1 [10통과1-02-03] 원소의 주기성</span>
+      </div>
+      <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">원소의 주기성 × AI 군집화(K-평균) 실습실</h1>
+      <p class="text-xs sm:text-sm text-slate-300 mt-0.5">탐구 질문 · 어떤 ‘기준’으로 원소를 보느냐에 따라 AI가 만드는 무리는 어떻게 달라질까?</p>
+    </div>
+  </header>
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      <!-- 2. [10통과1-02-03] 원소의 주기성 ↔ K-평균(K-Means) 군집화 실습실 -->
+      <div class="bg-white rounded-2xl border-2 border-slate-200 p-5 shadow-sm space-y-4">
+        <div class="border-b border-slate-100 pb-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2 py-0.5 rounded text-xs font-bold bg-emerald-100 text-emerald-800 font-mono-code">[10통과1-02-03]</span>
+            <h3 class="text-base font-bold text-slate-900">원소의 주기성 ↔ AI 군집화(K-평균) 실습실: 어떤 ‘기준’으로 보느냐가 군집을 결정한다</h3>
+          </div>
+          <p class="text-xs text-slate-500 mt-0.5">활동 1 분류 기준(좌표축) 선택 → 활동 2 초기 중심점 배치(캔버스 클릭 또는 랜덤) → 활동 3 무리 배정·평균 이동을 수렴까지 반복 → 활동 4 실제 주기율표 족과 비교</p>
+        </div>
+
+        <!-- 활동 1: 기준 선택 -->
+        <div>
+          <span class="block text-[11px] font-bold text-slate-500 mb-1.5">활동 1. 분류 기준(X축 × Y축) 선택 · 대표 원소 12종 (Li·Na·K·Rb / F·Cl·Br·I / He·Ne·Ar·Kr)</span>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+            <button onclick="kmSetCriterion('A')" id="km-crit-A" class="px-3 py-2 rounded-xl text-xs font-bold border text-left transition bg-indigo-600 text-white border-indigo-600 shadow-sm">
+              <div>기준 1: 원자가 전자 수 × 전기음성도</div>
+              <div class="text-[11px] font-normal opacity-90">화학적 성질 기준 · K = 3</div>
+            </button>
+            <button onclick="kmSetCriterion('B')" id="km-crit-B" class="px-3 py-2 rounded-xl text-xs font-bold border text-left transition bg-white text-slate-700 border-slate-300 hover:bg-indigo-50">
+              <div>기준 2: 원자 번호 × 원자량</div>
+              <div class="text-[11px] font-normal opacity-90">물리적 질량·번호 기준 · K = 3</div>
+            </button>
+            <button onclick="kmSetCriterion('C')" id="km-crit-C" class="px-3 py-2 rounded-xl text-xs font-bold border text-left transition bg-white text-slate-700 border-slate-300 hover:bg-indigo-50">
+              <div>기준 3: AI 임베딩 벡터 공간</div>
+              <div class="text-[11px] font-normal opacity-90">원소 + 영어 단어 apple·banana · K = 4</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- 활동 2·3: 단계별 제어 & 상태 배지 -->
+        <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <div class="flex flex-wrap gap-1.5">
+            <button onclick="kmRandomInit()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 transition">📍 초기 중심점 랜덤 배치</button>
+            <button onclick="kmAssignStep()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition">1️⃣ 무리 배정 (거리 계산)</button>
+            <button onclick="kmUpdateStep()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition">2️⃣ 평균 재계산 (중심점 이동)</button>
+            <button onclick="kmAutoRun()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white transition">⏩ 수렴까지 자동 반복</button>
+            <button onclick="kmReset()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition">↺ 초기화</button>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <span id="km-badge-k" class="px-3 py-1 rounded-full text-xs font-mono-code font-bold bg-slate-100 text-slate-700">K = 3</span>
+            <span id="km-badge-iter" class="px-3 py-1 rounded-full text-xs font-mono-code font-bold bg-slate-800 text-white">Iter 0</span>
+            <span id="km-badge-shift" class="px-3 py-1 rounded-full text-xs font-mono-code font-bold bg-indigo-100 text-indigo-800">Δμ = -</span>
+            <span id="km-badge-acc" class="px-3 py-1 rounded-full text-xs font-mono-code font-bold bg-emerald-100 text-emerald-800">족 일치율 -</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="lg:col-span-8 space-y-2">
+            <div class="canvas-wrap h-80 sm:h-[26rem] bg-slate-50 rounded-xl border border-slate-200 cursor-crosshair">
+              <canvas id="km-canvas"></canvas>
+            </div>
+            <p id="km-msg" class="text-xs text-indigo-950 bg-indigo-50 border border-indigo-200 p-2.5 rounded-lg leading-relaxed"></p>
+          </div>
+          <div class="lg:col-span-4 space-y-3">
+            <div id="km-result" class="bg-slate-50 rounded-xl p-3 border border-slate-200 text-xs"></div>
+
+          </div>
+        </div>
+
+        <!-- 데이터 기반 계산 과정 표 -->
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+          <div class="space-y-2">
+            <div class="text-xs font-bold text-slate-800">① 중심점(μ) 평균 좌표 이동 계산표</div>
+            <div class="overflow-x-auto rounded-xl border border-slate-200">
+              <table class="w-full text-center text-[11px] border-collapse">
+                <thead><tr class="bg-slate-100 text-slate-700"><th class="py-1.5 px-2">중심점 · 배정 원소</th><th class="py-1.5 px-2">X 평균 계산</th><th class="py-1.5 px-2">Y 평균 계산</th><th class="py-1.5 px-2">이전 → 새 좌표</th><th class="py-1.5 px-2">이동량</th></tr></thead>
+                <tbody id="km-centroid-body" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="space-y-2">
+            <div class="text-xs font-bold text-slate-800">② 원소별 유클리드 거리(d) 및 군집 배정 판별표 <span class="font-mono-code font-normal text-slate-500">d = √((x̂ − μx)² + (ŷ − μy)²)</span></div>
+            <div class="overflow-x-auto max-h-[420px] overflow-y-auto rounded-xl border border-slate-200">
+              <table class="w-full text-center text-[11px] border-collapse">
+                <thead id="km-dist-head" class="sticky top-0"></thead>
+                <tbody id="km-dist-body" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+            <p class="text-[10px] text-slate-500">테두리 숫자 = 가장 가까운 중심점(최솟값) · 노란 줄 = 이번 배정에서 무리가 바뀐 원소</p>
+          </div>
+        </div>
+        <details class="rounded-xl border border-slate-200 p-3" open>
+          <summary class="text-xs font-bold text-slate-800 cursor-pointer">③ 원본 데이터 → 좌표(x̂, ŷ) 변환표</summary>
+          <div class="overflow-x-auto mt-2">
+            <table class="w-full text-center text-[11px] border-collapse">
+              <thead id="km-data-head"></thead>
+              <tbody id="km-data-body" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+          <p id="km-data-note" class="mt-2 text-[10px] text-slate-500 font-mono-code leading-relaxed"></p>
+        </details>
+      </div>
+
+
+  </main>
+  <footer class="bg-white border-t border-slate-200 mt-8 py-4 text-center text-xs text-slate-500">
+    원소의 주기성 × AI 군집화(K-평균) 실습실 · 2022 개정 과학과 × AI 원리 연계 시뮬레이터 4-2 활동 단독판
+  </footer>
+  <script>
+    function setupCanvasDPR(canvas) {
+      if (!canvas) return null;
+      const parent = canvas.parentElement;
+      if (!parent || parent.clientWidth === 0 || parent.clientHeight === 0) return null;
+      const dpr = window.devicePixelRatio || 1;
+      const width = parent.clientWidth;
+      const height = parent.clientHeight;
+      if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { ctx, width, height };
+    }
+
+
+    // --- 원소의 주기성 ↔ K-평균(K-Means) 군집화 실습실 ---
+    // 활동 1 기준(좌표축) 선택 → 활동 2 초기 중심점 배치 → 활동 3 무리 배정·평균 이동 반복 → 활동 4 족과 비교
+    // 전기음성도는 18족 값까지 정의된 앨런(Allen) 척도를 사용한다. 18족의 원자가 전자 수는 교육과정에 따라 0으로 둔다.
+    const KM_GROUP_NAMES = { g1: '1족 알칼리 금속', g17: '17족 할로젠', g18: '18족 비활성 기체', fruit: '과일 단어' };
+    const KM_COLORS = ['#ef4444', '#10b981', '#3b82f6', '#f59e0b'];
+    const KM_COLOR_NAMES = ['빨강', '초록', '파랑', '주황'];
+    const KM_INSET = 0.07; // 점이 캔버스 가장자리에서 잘리지 않도록 둔 안쪽 여백 비율
+    const KM_ELEMENTS = [
+      { id: 'Li', name: '리튬', g: 'g1', z: 3, mass: 6.94, val: 1, en: 0.912, metal: 1 },
+      { id: 'Na', name: '나트륨', g: 'g1', z: 11, mass: 22.99, val: 1, en: 0.869, metal: 1 },
+      { id: 'K', name: '칼륨', g: 'g1', z: 19, mass: 39.10, val: 1, en: 0.734, metal: 1 },
+      { id: 'Rb', name: '루비듐', g: 'g1', z: 37, mass: 85.47, val: 1, en: 0.706, metal: 1 },
+      { id: 'F', name: '플루오린', g: 'g17', z: 9, mass: 19.00, val: 7, en: 4.193, metal: 0 },
+      { id: 'Cl', name: '염소', g: 'g17', z: 17, mass: 35.45, val: 7, en: 2.869, metal: 0 },
+      { id: 'Br', name: '브로민', g: 'g17', z: 35, mass: 79.90, val: 7, en: 2.685, metal: 0 },
+      { id: 'I', name: '아이오딘', g: 'g17', z: 53, mass: 126.90, val: 7, en: 2.359, metal: 0 },
+      { id: 'He', name: '헬륨', g: 'g18', z: 2, mass: 4.00, val: 0, en: 4.160, metal: 0 },
+      { id: 'Ne', name: '네온', g: 'g18', z: 10, mass: 20.18, val: 0, en: 4.787, metal: 0 },
+      { id: 'Ar', name: '아르곤', g: 'g18', z: 18, mass: 39.95, val: 0, en: 3.242, metal: 0 },
+      { id: 'Kr', name: '크립톤', g: 'g18', z: 36, mass: 83.80, val: 0, en: 2.966, metal: 0 }
+    ];
+    const KM_WORDS = [
+      { id: 'apple', name: '사과(단어)', g: 'fruit', vec: [0.06, 0.10, 0.02, 0.95] },
+      { id: 'banana', name: '바나나(단어)', g: 'fruit', vec: [0.03, 0.06, 0.05, 0.91] }
+    ];
+    const KM_CRITERIA = {
+      A: { title: '기준 1: 원자가 전자 수 × 전기음성도', short: '화학적 성질 기준', K: 3, xLabel: '원자가 전자 수', yLabel: '전기음성도(앨런)' },
+      B: { title: '기준 2: 원자 번호 × 원자량', short: '물리적 질량·번호 기준', K: 3, xLabel: '원자 번호', yLabel: '원자량' },
+      C: { title: '기준 3: AI 임베딩 벡터 공간', short: '원소 + 영어 단어 통합', K: 4, xLabel: 'PC1 (주성분 1)', yLabel: 'PC2 (주성분 2)' }
+    };
+
+    let kmCrit = 'A';
+    let kmPoints = [];      // {id, name, g, raw:{...}, nx, ny}
+    let kmAxis = null;      // {xMin, xMax, yMin, yMax}
+    let kmCentroids = [];   // [{x, y}]
+    let kmPrevCentroids = null;
+    let kmAssign = null;    // [clusterIdx]
+    let kmPrevAssign = null;
+    let kmDists = null;     // [[d1..dK]]
+    let kmIter = 0;
+    let kmShift = null;
+    let kmConverged = false;
+    let kmLastUpdate = null; // 평균 재계산 기록
+    let kmTimer = null;
+    let kmPhase = 'init';    // 'init' | 'assign' | 'update'
+    let kmPca = null;
+
+    const kmDist = (p, c) => Math.hypot(p.nx - c.x, p.ny - c.y);
+    const kmF = (v, d = 2) => Number(v).toFixed(d);
+    const kmDot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
+    const kmNorm = (a) => Math.sqrt(kmDot(a, a));
+
+    // 거듭제곱법(power iteration)으로 공분산 행렬의 큰 고유벡터 2개를 구한다 (기준 3의 PCA)
+    function kmTopEigen(cov, count) {
+      let M = cov.map(row => row.slice());
+      const out = [];
+      for (let k = 0; k < count; k++) {
+        let v = cov.map((_, i) => 1 + i * 0.1);
+        let lambda = 0;
+        for (let it = 0; it < 300; it++) {
+          const w = M.map(row => kmDot(row, v));
+          const n = kmNorm(w);
+          if (n === 0) break;
+          v = w.map(x => x / n);
+          lambda = kmDot(v, M.map(row => kmDot(row, v)));
+        }
+        out.push({ vec: v, value: lambda });
+        M = M.map((row, i) => row.map((x, j) => x - lambda * v[i] * v[j]));
+      }
+      return out;
+    }
+
+    function kmBuildPoints() {
+      const elems = KM_ELEMENTS.map(e => ({ ...e }));
+      if (kmCrit === 'A') {
+        kmPoints = elems.map(e => ({ id: e.id, name: e.name, g: e.g, rx: e.val, ry: e.en, raw: [e.val, e.en] }));
+      } else if (kmCrit === 'B') {
+        kmPoints = elems.map(e => ({ id: e.id, name: e.name, g: e.g, rx: e.z, ry: e.mass, raw: [e.z, e.mass] }));
+      } else {
+        const enMax = Math.max(...KM_ELEMENTS.map(e => e.en));
+        const items = elems.map(e => ({ id: e.id, name: e.name, g: e.g, vec: [e.val / 7, e.en / enMax, e.metal, 0] }))
+          .concat(KM_WORDS.map(w => ({ id: w.id, name: w.name, g: w.g, vec: w.vec.slice() })));
+        const n = items.length, d = 4;
+        const mean = Array.from({ length: d }, (_, j) => items.reduce((s, it) => s + it.vec[j], 0) / n);
+        const X = items.map(it => it.vec.map((v, j) => v - mean[j]));
+        const cov = Array.from({ length: d }, (_, i) => Array.from({ length: d }, (_, j) => X.reduce((s, r) => s + r[i] * r[j], 0) / (n - 1)));
+        const eig = kmTopEigen(cov, 2);
+        const totalVar = cov.reduce((s, row, i) => s + row[i], 0);
+        kmPoints = items.map((it, i) => ({ id: it.id, name: it.name, g: it.g, vec: it.vec, rx: kmDot(X[i], eig[0].vec), ry: kmDot(X[i], eig[1].vec) }));
+        // 방향 고정: 알칼리 금속은 왼쪽, 과일 단어는 위쪽
+        const li = kmPoints[0], fl = kmPoints[4], ap = kmPoints[12];
+        if (li.rx > fl.rx) { kmPoints.forEach(p => { p.rx = -p.rx; }); eig[0].vec = eig[0].vec.map(x => -x); }
+        if (ap.ry < li.ry) { kmPoints.forEach(p => { p.ry = -p.ry; }); eig[1].vec = eig[1].vec.map(x => -x); }
+        kmPoints.forEach(p => { p.raw = [p.rx, p.ry]; });
+        kmPca = { mean, eig, explained: eig.map(e => e.value / totalVar), enMax };
+      }
+      const xs = kmPoints.map(p => p.rx), ys = kmPoints.map(p => p.ry);
+      kmAxis = { xMin: Math.min(...xs), xMax: Math.max(...xs), yMin: Math.min(...ys), yMax: Math.max(...ys) };
+      kmPoints.forEach(p => {
+        p.nx = (p.rx - kmAxis.xMin) / ((kmAxis.xMax - kmAxis.xMin) || 1);
+        p.ny = (p.ry - kmAxis.yMin) / ((kmAxis.yMax - kmAxis.yMin) || 1);
+      });
+    }
+
+    function kmStopTimer() {
+      if (kmTimer) { clearInterval(kmTimer); kmTimer = null; }
+    }
+
+    function kmReset(msg) {
+      kmStopTimer();
+      kmCentroids = [];
+      kmPrevCentroids = null;
+      kmAssign = null;
+      kmPrevAssign = null;
+      kmDists = null;
+      kmIter = 0;
+      kmShift = null;
+      kmConverged = false;
+      kmLastUpdate = null;
+      kmPhase = 'init';
+      kmSetMsg(msg || `📍 캔버스를 클릭해 초기 중심점 <strong>${KM_CRITERIA[kmCrit].K}개</strong>를 직접 찍거나 [초기 중심점 랜덤 배치]를 누르세요. 탐구 질문: <em>처음 평균점을 엉뚱한 곳에 찍어도 AI가 올바른 무리를 찾아갈 수 있을까?</em>`);
+      kmRenderAll();
+    }
+
+    function kmSetCriterion(c) {
+      kmCrit = c;
+      ['A', 'B', 'C'].forEach(k => {
+        const btn = document.getElementById(`km-crit-${k}`);
+        btn.className = k === c
+          ? 'px-3 py-2 rounded-xl text-xs font-bold border text-left transition bg-indigo-600 text-white border-indigo-600 shadow-sm'
+          : 'px-3 py-2 rounded-xl text-xs font-bold border text-left transition bg-white text-slate-700 border-slate-300 hover:bg-indigo-50';
+      });
+      kmBuildPoints();
+      kmReset();
+    }
+
+    function kmSetMsg(html) {
+      const el = document.getElementById('km-msg');
+      if (el) el.innerHTML = html;
+    }
+
+    function kmRandomInit() {
+      kmReset();
+      const K = KM_CRITERIA[kmCrit].K;
+      // 데이터 점 중에서 무작위로 고르되, 이미 고른 중심점에서 멀수록 뽑힐 확률을 높인다 (k-means++ 방식)
+      const idx = [Math.floor(Math.random() * kmPoints.length)];
+      while (idx.length < K) {
+        const w = kmPoints.map(p => Math.min(...idx.map(j => kmDist(p, { x: kmPoints[j].nx, y: kmPoints[j].ny }))) ** 2);
+        let r = Math.random() * w.reduce((a, b) => a + b, 0);
+        let pick = 0;
+        while (pick < w.length - 1 && r > w[pick]) { r -= w[pick]; pick++; }
+        if (!idx.includes(pick)) idx.push(pick);
+      }
+      kmCentroids = idx.map(i => ({ x: kmPoints[i].nx, y: kmPoints[i].ny }));
+      kmPhase = 'assign';
+      kmSetMsg(`🎲 데이터 점 ${K}개(${idx.map(i => kmPoints[i].id).join(', ')})를 무작위로 골라 초기 중심점으로 놓았습니다(먼저 고른 점에서 멀수록 뽑힐 확률이 큼). ${kmCentroids.map((c, i) => `μ${i + 1}(${kmF(c.x)}, ${kmF(c.y)})`).join(' · ')}. 이제 <strong>[1️⃣ 무리 배정]</strong>을 누르세요.`);
+      kmRenderAll();
+    }
+
+    function kmCanvasClick(e) {
+      if (kmTimer) return;
+      const K = KM_CRITERIA[kmCrit].K;
+      if (kmCentroids.length >= K) {
+        kmSetMsg(`이미 중심점 ${K}개가 있습니다. 다시 찍으려면 <strong>[↺ 초기화]</strong>를 누르세요.`);
+        return;
+      }
+      const canvas = document.getElementById('km-canvas');
+      const rect = canvas.getBoundingClientRect();
+      const g = kmGeom(rect.width, rect.height);
+      const x = ((e.clientX - rect.left - g.padL) / g.plotW - KM_INSET) / (1 - 2 * KM_INSET);
+      const y = ((rect.height - g.padB - (e.clientY - rect.top)) / g.plotH - KM_INSET) / (1 - 2 * KM_INSET);
+      if (x < -0.05 || x > 1.05 || y < -0.05 || y > 1.05) return;
+      kmCentroids.push({ x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) });
+      const n = kmCentroids.length;
+      if (n === K) {
+        kmPhase = 'assign';
+        kmSetMsg(`📍 μ${n}(${kmF(x)}, ${kmF(y)}) 배치 완료. 중심점 ${K}개가 모두 준비되었습니다. <strong>[1️⃣ 무리 배정]</strong>을 누르세요.`);
+      } else {
+        kmSetMsg(`📍 μ${n}(${kmF(x)}, ${kmF(y)})를 찍었습니다. 앞으로 ${K - n}개 더 찍으세요.`);
+      }
+      kmRenderAll();
+    }
+
+    // Step 1: 가까운 평균으로 무리 배정
+    function kmAssignStep(silent) {
+      const K = KM_CRITERIA[kmCrit].K;
+      if (kmCentroids.length < K) {
+        kmSetMsg(`중심점이 ${kmCentroids.length}/${K}개입니다. 캔버스를 클릭하거나 [초기 중심점 랜덤 배치]를 먼저 누르세요.`);
+        return false;
+      }
+      if (kmConverged) {
+        kmSetMsg('✅ 이미 수렴했습니다. 결과를 주기율표 족과 비교해 보세요.');
+        return false;
+      }
+      kmPrevAssign = kmAssign ? kmAssign.slice() : null;
+      kmDists = kmPoints.map(p => kmCentroids.map(c => kmDist(p, c)));
+      kmAssign = kmDists.map(ds => ds.indexOf(Math.min(...ds)));
+      kmPhase = 'update';
+      const changed = kmPrevAssign ? kmAssign.filter((a, i) => a !== kmPrevAssign[i]).length : kmPoints.length;
+      if (!silent) {
+        kmSetMsg(`1️⃣ <strong>무리 배정 완료</strong> (Iter ${kmIter}): 각 점에서 중심점까지 d = √((x₂−x₁)² + (y₂−y₁)²)를 계산해 가장 가까운 중심점의 색으로 칠했습니다. 무리가 바뀐 점 ${changed}개. 이제 <strong>[2️⃣ 평균 재계산]</strong>을 누르세요.`);
+      }
+      kmRenderAll();
+      return true;
+    }
+
+    // Step 2: 새 평균(중심점) 계산 및 이동
+    function kmUpdateStep(silent) {
+      if (kmConverged) {
+        kmSetMsg('✅ 이미 수렴했습니다. 결과를 주기율표 족과 비교해 보세요.');
+        return false;
+      }
+      if (kmPhase !== 'update') {
+        if (!kmAssignStep(true)) return false;
+      }
+      const K = KM_CRITERIA[kmCrit].K;
+      kmPrevCentroids = kmCentroids.map(c => ({ ...c }));
+      const rec = [];
+      kmCentroids = kmCentroids.map((c, k) => {
+        const members = kmPoints.filter((_, i) => kmAssign[i] === k);
+        if (members.length === 0) {
+          rec.push({ k, members, empty: true, old: c, neu: c, shift: 0 });
+          return { ...c };
+        }
+        const nx = members.reduce((s, p) => s + p.nx, 0) / members.length;
+        const ny = members.reduce((s, p) => s + p.ny, 0) / members.length;
+        const neu = { x: nx, y: ny };
+        rec.push({ k, members, old: c, neu, shift: Math.hypot(nx - c.x, ny - c.y) });
+        return neu;
+      });
+      kmIter++;
+      kmShift = rec.reduce((s, r) => s + r.shift, 0);
+      kmLastUpdate = rec;
+      kmPhase = 'assign';
+      if (kmShift < 0.0005) {
+        kmConverged = true;
+        kmStopTimer();
+        const acc = kmAccuracy();
+        kmSetMsg(`🎉 <strong>수렴 완료!</strong> Iter ${kmIter}에서 중심점 총 이동 거리 Δμ = ${kmF(kmShift, 3)}입니다. 주기율표 ${kmCrit === 'C' ? '족·단어 묶음' : '족'} 일치율은 <strong>${acc.pct.toFixed(1)}%</strong>입니다. 오른쪽 [활동 4] 결과를 확인하세요.`);
+      } else if (!silent) {
+        kmSetMsg(`2️⃣ <strong>평균 재계산 완료</strong> (Iter ${kmIter}): 각 무리 원소들의 좌표 평균으로 중심점을 옮겼습니다. 이동 거리 합 Δμ = ${kmF(kmShift, 3)}. 아직 움직이므로 <strong>[1️⃣ 무리 배정]</strong>부터 다시 반복합니다.`);
+      }
+      kmRenderAll();
+      return true;
+    }
+
+    function kmAutoRun() {
+      if (kmTimer) return;
+      const K = KM_CRITERIA[kmCrit].K;
+      if (kmCentroids.length < K) kmRandomInit();
+      if (kmConverged) { kmSetMsg('✅ 이미 수렴했습니다. [↺ 초기화] 후 다시 실험해 보세요.'); return; }
+      kmSetMsg('⏩ 수렴할 때까지 [무리 배정 → 평균 재계산]을 자동으로 반복합니다...');
+      kmTimer = setInterval(() => {
+        if (kmConverged || kmIter > 30) { kmStopTimer(); return; }
+        if (kmPhase === 'assign') kmAssignStep(true);
+        else kmUpdateStep(true);
+        if (!kmConverged && kmTimer) {
+          kmSetMsg(`⏩ 자동 반복 중 · Iter ${kmIter} · Δμ = ${kmShift === null ? '-' : kmF(kmShift, 3)}`);
+        }
+      }, 650);
+    }
+
+    // 군집 ↔ 실제 족 최적 대응(모든 순열 비교)으로 일치율 계산
+    function kmAccuracy() {
+      if (!kmAssign) return { pct: 0, map: [] };
+      const K = KM_CRITERIA[kmCrit].K;
+      const groups = [...new Set(kmPoints.map(p => p.g))];
+      const perms = (arr) => arr.length <= 1 ? [arr] : arr.flatMap((x, i) => perms(arr.filter((_, j) => j !== i)).map(r => [x, ...r]));
+      const slots = groups.slice();
+      while (slots.length < K) slots.push(null);
+      let best = { score: -1, map: [] };
+      perms(slots).forEach(pm => {
+        const map = pm.slice(0, K);
+        const score = kmPoints.filter((p, i) => map[kmAssign[i]] === p.g).length;
+        if (score > best.score) best = { score, map };
+      });
+      return { pct: (best.score / kmPoints.length) * 100, map: best.map, score: best.score };
+    }
+
+    function kmClusterLabel(k) {
+      const members = kmPoints.filter((_, i) => kmAssign && kmAssign[i] === k);
+      if (members.length === 0) return `군집 ${k + 1}: 비어 있음`;
+      const counts = {};
+      members.forEach(m => { counts[m.g] = (counts[m.g] || 0) + 1; });
+      const keys = Object.keys(counts);
+      if (keys.length === 1) return `군집 ${k + 1}: ${KM_GROUP_NAMES[keys[0]]}`;
+      return `군집 ${k + 1}: 섞임 (${keys.map(g => `${KM_GROUP_NAMES[g].split(' ')[0]} ${counts[g]}`).join(' · ')})`;
+    }
+
+    function kmGeom(width, height) {
+      const padL = 52, padR = 22, padT = 22, padB = 40;
+      return { padL, padR, padT, padB, plotW: width - padL - padR, plotH: height - padT - padB };
+    }
+
+    function kmDrawStar(ctx, x, y, r, color, alpha) {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const rad = i % 2 === 0 ? r : r * 0.45;
+        const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+        const px = x + Math.cos(ang) * rad, py = y + Math.sin(ang) * rad;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawKmCanvas() {
+      const canvas = document.getElementById('km-canvas');
+      const info = setupCanvasDPR(canvas);
+      if (!info || !kmAxis) return;
+      const { ctx, width, height } = info;
+      ctx.clearRect(0, 0, width, height);
+      const g = kmGeom(width, height);
+      const toX = (nx) => g.padL + (KM_INSET + nx * (1 - 2 * KM_INSET)) * g.plotW;
+      const toY = (ny) => height - g.padB - (KM_INSET + ny * (1 - 2 * KM_INSET)) * g.plotH;
+      const crit = KM_CRITERIA[kmCrit];
+
+      // 격자와 눈금 (실제 값으로 표시)
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1;
+      ctx.font = '10px "JetBrains Mono", sans-serif';
+      ctx.fillStyle = '#64748b';
+      for (let i = 0; i <= 4; i++) {
+        const t = i / 4;
+        ctx.beginPath(); ctx.moveTo(toX(t), g.padT); ctx.lineTo(toX(t), height - g.padB); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(g.padL, toY(t)); ctx.lineTo(width - g.padR, toY(t)); ctx.stroke();
+        const xv = kmAxis.xMin + t * (kmAxis.xMax - kmAxis.xMin);
+        const yv = kmAxis.yMin + t * (kmAxis.yMax - kmAxis.yMin);
+        ctx.textAlign = 'center';
+        ctx.fillText(kmCrit === 'B' ? xv.toFixed(0) : xv.toFixed(2), toX(t), height - g.padB + 14);
+        ctx.textAlign = 'right';
+        ctx.fillText(kmCrit === 'B' ? yv.toFixed(0) : yv.toFixed(2), g.padL - 6, toY(t) + 3);
+      }
+      ctx.fillStyle = '#334155';
+      ctx.font = 'bold 11px "Pretendard", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`X축: ${crit.xLabel}`, g.padL + g.plotW / 2, height - 6);
+      ctx.save();
+      ctx.translate(13, g.padT + g.plotH / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText(`Y축: ${crit.yLabel}`, 0, 0);
+      ctx.restore();
+
+      // 수렴 완료 시 군집 영역 원과 라벨
+      if (kmConverged && kmAssign) {
+        kmCentroids.forEach((c, k) => {
+          const members = kmPoints.filter((_, i) => kmAssign[i] === k);
+          if (!members.length) return;
+          const cx = toX(c.x), cy = toY(c.y);
+          const r = Math.max(26, ...members.map(m => Math.hypot(toX(m.nx) - cx, toY(m.ny) - cy) + 18));
+          ctx.save();
+          ctx.globalAlpha = 0.1;
+          ctx.fillStyle = KM_COLORS[k];
+          ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = 0.6;
+          ctx.strokeStyle = KM_COLORS[k];
+          ctx.setLineDash([5, 4]);
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.restore();
+          ctx.fillStyle = KM_COLORS[k];
+          ctx.font = 'bold 11px "Pretendard", sans-serif';
+          ctx.textAlign = 'center';
+          const ly = (cy - r - 6 < g.padT + 12) ? Math.min(height - g.padB - 6, cy + r + 14) : cy - r - 6;
+          ctx.fillText(kmClusterLabel(k), Math.min(width - 90, Math.max(90, cx)), ly);
+        });
+      }
+
+      // 점과 배정된 중심점을 잇는 거리 선
+      if (kmAssign) {
+        ctx.save();
+        ctx.lineWidth = 1;
+        kmPoints.forEach((p, i) => {
+          const c = kmCentroids[kmAssign[i]];
+          if (!c) return;
+          ctx.strokeStyle = KM_COLORS[kmAssign[i]];
+          ctx.globalAlpha = 0.35;
+          ctx.beginPath(); ctx.moveTo(toX(p.nx), toY(p.ny)); ctx.lineTo(toX(c.x), toY(c.y)); ctx.stroke();
+        });
+        ctx.restore();
+      }
+
+      // 데이터 점 (겹치는 점은 이름표를 교대로 위·아래에 단다)
+      const placed = [];
+      kmPoints.forEach((p, i) => {
+        const x = toX(p.nx), y = toY(p.ny);
+        const near = placed.filter(q => Math.hypot(q.x - x, q.y - y) < 22).length;
+        placed.push({ x, y });
+        ctx.beginPath();
+        ctx.arc(x, y, 6.5, 0, Math.PI * 2);
+        ctx.fillStyle = kmAssign ? KM_COLORS[kmAssign[i]] : '#94a3b8';
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 10px "JetBrains Mono", sans-serif';
+        ctx.textAlign = 'center';
+        const offsets = [-11, 19, -23, 31];
+        ctx.fillText(p.id, x + (near >= 2 ? 16 : 0), y + offsets[near % 4]);
+      });
+
+      // 중심점 이동 궤적 (반투명 별 → 진한 별)
+      if (kmPrevCentroids) {
+        kmPrevCentroids.forEach((pc, k) => {
+          const c = kmCentroids[k];
+          if (!c) return;
+          const x1 = toX(pc.x), y1 = toY(pc.y), x2 = toX(c.x), y2 = toY(c.y);
+          kmDrawStar(ctx, x1, y1, 9, KM_COLORS[k], 0.3);
+          if (Math.hypot(x2 - x1, y2 - y1) > 4) {
+            ctx.save();
+            ctx.strokeStyle = KM_COLORS[k];
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 4]);
+            ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+            ctx.setLineDash([]);
+            const ang = Math.atan2(y2 - y1, x2 - x1);
+            ctx.beginPath();
+            ctx.moveTo(x2 - Math.cos(ang) * 12, y2 - Math.sin(ang) * 12);
+            ctx.lineTo(x2 - Math.cos(ang) * 12 - Math.cos(ang - 0.5) * 8, y2 - Math.sin(ang) * 12 - Math.sin(ang - 0.5) * 8);
+            ctx.moveTo(x2 - Math.cos(ang) * 12, y2 - Math.sin(ang) * 12);
+            ctx.lineTo(x2 - Math.cos(ang) * 12 - Math.cos(ang + 0.5) * 8, y2 - Math.sin(ang) * 12 - Math.sin(ang + 0.5) * 8);
+            ctx.stroke();
+            ctx.restore();
+          }
+        });
+      }
+      kmCentroids.forEach((c, k) => {
+        kmDrawStar(ctx, toX(c.x), toY(c.y), 11, KM_COLORS[k], 1);
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 10px "JetBrains Mono", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(`μ${k + 1}`, toX(c.x) + 12, toY(c.y) - 8);
+      });
+    }
+
+    function kmRenderAll() {
+      drawKmCanvas();
+      kmRenderBadges();
+      kmRenderTables();
+      kmRenderResult();
+    }
+
+    function kmRenderBadges() {
+      const acc = kmAccuracy();
+      document.getElementById('km-badge-iter').textContent = kmConverged ? `Iter ${kmIter} · 수렴 완료!` : `Iter ${kmIter}`;
+      document.getElementById('km-badge-iter').className = `px-3 py-1 rounded-full text-xs font-mono-code font-bold ${kmConverged ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-white'}`;
+      document.getElementById('km-badge-shift').textContent = `Δμ = ${kmShift === null ? '-' : kmF(kmShift, 3)}`;
+      document.getElementById('km-badge-acc').textContent = `족 일치율 ${kmAssign ? acc.pct.toFixed(1) + '%' : '-'}`;
+      document.getElementById('km-badge-k').textContent = `K = ${KM_CRITERIA[kmCrit].K} · 중심점 ${kmCentroids.length}/${KM_CRITERIA[kmCrit].K}`;
+    }
+
+    function kmGroupTag(gk) {
+      const cls = { g1: 'bg-rose-100 text-rose-800', g17: 'bg-emerald-100 text-emerald-800', g18: 'bg-sky-100 text-sky-800', fruit: 'bg-indigo-100 text-indigo-800' }[gk];
+      return `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${cls}">${KM_GROUP_NAMES[gk].split(' ')[0]}</span>`;
+    }
+
+    function kmRenderTables() {
+      const K = KM_CRITERIA[kmCrit].K;
+      const crit = KM_CRITERIA[kmCrit];
+
+      // 표 0: 원본 데이터 → 좌표 변환
+      const dataHead = document.getElementById('km-data-head');
+      const dataBody = document.getElementById('km-data-body');
+      const dataNote = document.getElementById('km-data-note');
+      if (kmCrit === 'C') {
+        dataHead.innerHTML = `<tr class="bg-slate-100 text-slate-700"><th class="py-1.5 px-2 text-left">${kmCrit === 'C' ? '원소·단어' : '원소'}</th><th class="py-1.5 px-2">실제 무리</th><th class="py-1.5 px-2 bg-indigo-50">d1 원자가</th><th class="py-1.5 px-2 bg-indigo-50">d2 전기음성도</th><th class="py-1.5 px-2 bg-indigo-50">d3 금속성</th><th class="py-1.5 px-2 bg-indigo-50">d4 과일 의미</th><th class="py-1.5 px-2">PC1</th><th class="py-1.5 px-2">PC2</th><th class="py-1.5 px-2 bg-amber-50">x̂</th><th class="py-1.5 px-2 bg-amber-50">ŷ</th></tr>`;
+        dataBody.innerHTML = kmPoints.map(p => `<tr><td class="py-1 px-2 text-left font-bold font-mono-code">${p.id}</td><td class="py-1 px-2">${kmGroupTag(p.g)}</td>${p.vec.map(v => `<td class="py-1 px-2 font-mono-code">${kmF(v)}</td>`).join('')}<td class="py-1 px-2 font-mono-code">${kmF(p.rx)}</td><td class="py-1 px-2 font-mono-code">${kmF(p.ry)}</td><td class="py-1 px-2 font-mono-code font-bold bg-amber-50/50">${kmF(p.nx)}</td><td class="py-1 px-2 font-mono-code font-bold bg-amber-50/50">${kmF(p.ny)}</td></tr>`).join('');
+        dataNote.innerHTML = `원소 벡터: d1 = 원자가 전자 ÷ 7 · d2 = 전기음성도 ÷ ${kmF(kmPca.enMax)} · d3 = 금속 1/비금속 0 · d4 = 0 &nbsp;|&nbsp; 단어 벡터: 문맥 학습값을 단순화한 예시<br>4차원 벡터를 주성분 분석(PCA)으로 2차원에 투영: PC1 설명력 ${(kmPca.explained[0] * 100).toFixed(1)}%, PC2 설명력 ${(kmPca.explained[1] * 100).toFixed(1)}% · x̂ = (PC1 − 최솟값) ÷ (최댓값 − 최솟값)`;
+      } else {
+        dataHead.innerHTML = `<tr class="bg-slate-100 text-slate-700"><th class="py-1.5 px-2 text-left">원소</th><th class="py-1.5 px-2">실제 족</th><th class="py-1.5 px-2 bg-emerald-50">${crit.xLabel} (X)</th><th class="py-1.5 px-2 bg-emerald-50">${crit.yLabel} (Y)</th><th class="py-1.5 px-2 bg-amber-50">x̂</th><th class="py-1.5 px-2 bg-amber-50">ŷ</th></tr>`;
+        dataBody.innerHTML = kmPoints.map(p => `<tr><td class="py-1 px-2 text-left font-bold font-mono-code">${p.id} <span class="font-sans font-normal text-slate-500">${p.name}</span></td><td class="py-1 px-2">${kmGroupTag(p.g)}</td><td class="py-1 px-2 font-mono-code">${kmCrit === 'A' ? p.rx : kmF(p.rx, 0)}</td><td class="py-1 px-2 font-mono-code">${kmCrit === 'A' ? kmF(p.ry, 3) : kmF(p.ry)}</td><td class="py-1 px-2 font-mono-code font-bold bg-amber-50/50">${kmF(p.nx)}</td><td class="py-1 px-2 font-mono-code font-bold bg-amber-50/50">${kmF(p.ny)}</td></tr>`).join('');
+        dataNote.innerHTML = `두 축의 단위가 달라 0~1로 맞춘 뒤 거리를 계산: x̂ = (X − ${kmF(kmAxis.xMin, kmCrit === 'A' ? 0 : 2)}) ÷ (${kmF(kmAxis.xMax, kmCrit === 'A' ? 0 : 2)} − ${kmF(kmAxis.xMin, kmCrit === 'A' ? 0 : 2)}), ŷ = (Y − ${kmF(kmAxis.yMin, 3)}) ÷ (${kmF(kmAxis.yMax, 3)} − ${kmF(kmAxis.yMin, 3)})${kmCrit === 'A' ? ' · 전기음성도는 18족까지 값이 있는 앨런 척도, 18족 원자가 전자 수는 0' : ''}`;
+      }
+
+      // 표 1: 중심점 평균 이동 계산
+      const cBody = document.getElementById('km-centroid-body');
+      if (!kmCentroids.length) {
+        cBody.innerHTML = `<tr><td colspan="5" class="py-3 text-slate-400">중심점을 먼저 배치하세요.</td></tr>`;
+      } else if (!kmLastUpdate) {
+        cBody.innerHTML = kmCentroids.map((c, k) => `<tr><td class="py-1.5 px-2 font-bold font-mono-code" style="color:${KM_COLORS[k]}">★ μ${k + 1}</td><td class="py-1.5 px-2 text-slate-400" colspan="2">초기 중심점 (아직 평균 계산 전)</td><td class="py-1.5 px-2 font-mono-code">(${kmF(c.x)}, ${kmF(c.y)})</td><td class="py-1.5 px-2">-</td></tr>`).join('');
+      } else {
+        cBody.innerHTML = kmLastUpdate.map(r => {
+          const col = KM_COLORS[r.k];
+          if (r.empty) {
+            return `<tr><td class="py-1.5 px-2 font-bold font-mono-code" style="color:${col}">★ μ${r.k + 1}</td><td class="py-1.5 px-2 text-slate-500" colspan="2">배정된 원소가 없어 중심점 유지</td><td class="py-1.5 px-2 font-mono-code">(${kmF(r.old.x)}, ${kmF(r.old.y)})</td><td class="py-1.5 px-2 font-mono-code">0.000</td></tr>`;
+          }
+          const xs = r.members.map(m => kmF(m.nx)).join(' + ');
+          const ys = r.members.map(m => kmF(m.ny)).join(' + ');
+          return `<tr>
+            <td class="py-1.5 px-2 font-bold font-mono-code align-top" style="color:${col}">★ μ${r.k + 1}<div class="font-sans text-[10px] text-slate-600 font-normal">${r.members.map(m => m.id).join(', ')}</div></td>
+            <td class="py-1.5 px-2 font-mono-code text-left text-[10px] leading-relaxed">x̄ = (${xs}) ÷ ${r.members.length} = <strong>${kmF(r.neu.x)}</strong></td>
+            <td class="py-1.5 px-2 font-mono-code text-left text-[10px] leading-relaxed">ȳ = (${ys}) ÷ ${r.members.length} = <strong>${kmF(r.neu.y)}</strong></td>
+            <td class="py-1.5 px-2 font-mono-code text-[10px]">(${kmF(r.old.x)}, ${kmF(r.old.y)})<br>→ <strong>(${kmF(r.neu.x)}, ${kmF(r.neu.y)})</strong></td>
+            <td class="py-1.5 px-2 font-mono-code font-bold ${r.shift < 0.0005 ? 'text-emerald-700' : 'text-rose-600'}">${kmF(r.shift, 3)}</td>
+          </tr>`;
+        }).join('') + `<tr class="bg-slate-50"><td colspan="4" class="py-1.5 px-2 text-right font-bold">중심점 총 이동 거리 Δμ</td><td class="py-1.5 px-2 font-mono-code font-bold ${kmShift < 0.0005 ? 'text-emerald-700' : 'text-rose-600'}">${kmF(kmShift, 3)}</td></tr>`;
+      }
+
+      // 표 2: 원소별 유클리드 거리와 군집 배정
+      const dHead = document.getElementById('km-dist-head');
+      const dBody = document.getElementById('km-dist-body');
+      dHead.innerHTML = `<tr class="bg-slate-100 text-slate-700"><th class="py-1.5 px-2 text-left">${kmCrit === 'C' ? '원소·단어' : '원소'}</th><th class="py-1.5 px-2">실제 무리</th><th class="py-1.5 px-2">(x̂, ŷ)</th>${Array.from({ length: K }, (_, k) => `<th class="py-1.5 px-2" style="color:${KM_COLORS[k]}">d${k + 1} (μ${k + 1})</th>`).join('')}<th class="py-1.5 px-2">배정 = min</th></tr>`;
+      if (!kmDists) {
+        dBody.innerHTML = `<tr><td colspan="${K + 4}" class="py-3 text-slate-400">[1️⃣ 무리 배정]을 누르면 각 점에서 중심점까지의 거리가 계산됩니다.</td></tr>`;
+      } else {
+        dBody.innerHTML = kmPoints.map((p, i) => {
+          const ds = kmDists[i];
+          const mi = ds.indexOf(Math.min(...ds));
+          const moved = kmPrevAssign && kmPrevAssign[i] !== kmAssign[i];
+          return `<tr class="${moved ? 'bg-amber-50' : ''}">
+            <td class="py-1 px-2 text-left font-bold font-mono-code">${p.id}</td>
+            <td class="py-1 px-2">${kmGroupTag(p.g)}</td>
+            <td class="py-1 px-2 font-mono-code text-[10px]">(${kmF(p.nx)}, ${kmF(p.ny)})</td>
+            ${ds.map((d, k) => `<td class="py-1 px-2 font-mono-code ${k === mi ? 'font-extrabold ring-2 ring-inset' : 'text-slate-500'}" style="${k === mi ? `color:${KM_COLORS[k]}; --tw-ring-color:${KM_COLORS[k]}` : ''}">${kmF(d, 3)}</td>`).join('')}
+            <td class="py-1 px-2 font-bold" style="color:${KM_COLORS[mi]}">μ${mi + 1} ${KM_COLOR_NAMES[mi]}${moved ? ' <span class="text-[10px] text-amber-700">(바뀜)</span>' : ''}</td>
+          </tr>`;
+        }).join('');
+      }
+    }
+
+    function kmRenderResult() {
+      const el = document.getElementById('km-result');
+      if (!el) return;
+      const acc = kmAccuracy();
+      const notes = {
+        A: '원자가 전자 수(0·1·7)가 족마다 뚜렷이 달라 점들이 세 줄로 나뉩니다. 화학적 성질을 담은 기준을 고르면 AI가 족을 스스로 찾아냅니다.',
+        B: '원자 번호와 원자량은 거의 비례해 점들이 대각선 한 줄에 놓입니다. AI는 족이 아니라 <strong>가벼운·중간·무거운 원소</strong>로 묶습니다. 기준(특성)을 잘못 고르면 계산이 정확해도 과학적으로 의미 없는 군집이 나옵니다.',
+        C: '원소 성질과 단어 의미를 4차원 벡터로 만들고 주성분 분석으로 2차원에 그렸습니다. K = 4로 두면 1족·17족·18족과 과일 단어 묶음이 각각 군집이 됩니다. 생성형 AI의 단어 임베딩도 같은 원리로 비슷한 의미끼리 가까이 놓입니다.'
+      };
+      let rows = '';
+      if (kmAssign) {
+        rows = Array.from({ length: KM_CRITERIA[kmCrit].K }, (_, k) => {
+          const members = kmPoints.filter((_, i) => kmAssign[i] === k);
+          return `<div class="flex items-start gap-1.5"><span class="mt-0.5 w-2.5 h-2.5 rounded-full shrink-0" style="background:${KM_COLORS[k]}"></span><span><strong>${kmClusterLabel(k)}</strong><br><span class="font-mono-code text-[10px] text-slate-600">${members.map(m => m.id).join(', ') || '-'}</span></span></div>`;
+        }).join('');
+      }
+      el.innerHTML = `
+        <div class="text-[11px] font-bold text-slate-500 mb-1.5">활동 4. 결과 해석 · 주기율표와 비교</div>
+        ${kmAssign ? `<div class="space-y-1.5 mb-2">${rows}</div>
+        <div class="flex items-center justify-between bg-white rounded-lg border border-slate-200 px-2.5 py-1.5 mb-2">
+          <span class="font-bold text-slate-700">${kmCrit === 'C' ? '족·단어 묶음' : '족'} 일치율</span>
+          <span class="font-mono-code font-bold ${acc.pct >= 99.9 ? 'text-emerald-700' : 'text-rose-600'}">${acc.score}/${kmPoints.length} = ${acc.pct.toFixed(1)}%</span>
+        </div>` : '<p class="text-slate-500 mb-2">중심점을 배치하고 무리 배정을 시작하면 군집 구성원이 여기에 나타납니다.</p>'}
+        <div class="p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900 leading-relaxed"><strong>🧪 과학 원리 연결:</strong> ${notes[kmCrit]}${kmConverged && acc.pct < 99.9 && kmCrit !== 'B' ? '<br><strong>⚠️ 초기 중심점 위치 때문에 덜 좋은 답에 수렴했습니다.</strong> K-평균은 시작점에 따라 결과가 달라질 수 있으므로 [↺ 초기화] 후 다시 실험해 보세요.' : ''}</div>`;
+    }
+
+    function kmInit() {
+      const canvas = document.getElementById('km-canvas');
+      if (canvas) canvas.addEventListener('click', kmCanvasClick);
+      kmSetCriterion('A');
+    }
+
+
+    window.addEventListener('resize', () => drawKmCanvas());
+    window.addEventListener('load', kmInit);
+  </script>
+</body>
+</html>
