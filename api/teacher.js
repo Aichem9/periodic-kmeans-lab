@@ -1,23 +1,38 @@
+import { EMAIL_RE, mailReady, sendClassCode, sendCodeList } from './_mail.js';
 import { handler, rpc, makeToken, readToken, hashPw, checkPw, clean, HttpError, getClassById, classAi, encryptText, callClaude, MODELS } from './_lib.js';
 
 const pub = (c) => {
   const ai = classAi(c);
   return {
-    code: c.code, title: c.title, teacherSchool: c.teacher_school, isOpen: c.is_open, createdAt: c.created_at,
+    code: c.code, title: c.title, teacherSchool: c.teacher_school, teacherEmail: c.teacher_email || '', mailReady: mailReady(), isOpen: c.is_open, createdAt: c.created_at,
     ai: { hasKey: Boolean(ai.apiKey), keyHint: ai.keyHint, enabled: ai.enabled, model: ai.model, limit: ai.limit, models: MODELS }
   };
 };
 
 const pwRule = (pw) => { if (String(pw ?? '').length < 6) throw new HttpError(400, '비밀번호는 6자 이상으로 정해 주세요.'); };
 
-export default handler(async (body) => {
+export default handler(async (body, req) => {
   // 1) 새 수업 만들기
   if (body.action === 'create') {
     const title = clean(body.title, 60);
     if (title.length < 2) throw new HttpError(400, '수업 이름을 입력해 주세요.');
+    const email = clean(body.email, 120).toLowerCase();
+    if (!EMAIL_RE.test(email)) throw new HttpError(400, '코드를 받을 이메일 주소를 정확히 입력해 주세요.');
     pwRule(body.newPassword);
-    const r = await rpc('api_class_create', { p_title: title, p_school: clean(body.school, 60), p_pw_hash: hashPw(body.newPassword) });
-    return { code: r.code, token: makeToken({ r: 't', cid: r.id }) };
+    const r = await rpc('api_class_create', { p_title: title, p_school: clean(body.school, 60), p_pw_hash: hashPw(body.newPassword), p_email: email });
+    const mail = await sendClassCode(req, email, { code: r.code, title }, 'create');
+    return { code: r.code, token: makeToken({ r: 't', cid: r.id }), mailed: mail.ok, mailError: mail.ok ? '' : mail.reason };
+  }
+
+  // 1-2) 이메일로 내 수업 코드 다시 받기 (주소가 등록됐는지는 알려 주지 않는다)
+  if (body.action === 'find_codes') {
+    const email = clean(body.email, 120).toLowerCase();
+    if (!EMAIL_RE.test(email)) throw new HttpError(400, '이메일 주소를 정확히 입력해 주세요.');
+    if (!mailReady()) throw new HttpError(503, '아직 메일 발송이 설정되지 않았습니다. 관리자에게 알려 주세요.');
+    const list = await rpc('api_classes_by_email', { p_email: email });
+    if (list?.length) await sendCodeList(req, email, list);
+    else await new Promise(r => setTimeout(r, 700));
+    return { ok: true };
   }
 
   // 2) 코드 + 비밀번호로 들어오기
@@ -57,9 +72,21 @@ export default handler(async (body) => {
         p.feedback_limit = n;
       }
       if (typeof body.isOpen === 'boolean') p.is_open = body.isOpen;
+      if (typeof body.email === 'string') {
+        const em = clean(body.email, 120).toLowerCase();
+        if (em && !EMAIL_RE.test(em)) throw new HttpError(400, '이메일 주소 형식이 맞지 않습니다.');
+        p.teacher_email = em;
+      }
       if (typeof body.title === 'string' && clean(body.title, 60).length >= 2) p.title = clean(body.title, 60);
       await rpc('api_class_update', { p_id: c.id, p });
       return { cls: pub(await getClassById(c.id)) };
+    }
+
+    case 'send_code': {
+      if (!c.teacher_email) throw new HttpError(400, '등록된 이메일이 없습니다. 먼저 이메일을 저장해 주세요.');
+      const r = await sendClassCode(req, c.teacher_email, c, 'resend');
+      if (!r.ok) throw new HttpError(503, r.reason);
+      return { ok: true, to: c.teacher_email };
     }
 
     case 'ai_test': {

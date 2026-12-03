@@ -32,6 +32,7 @@
         <p class="text-xs text-slate-500 leading-relaxed">수업을 만들면 6자리 수업 코드가 나온다. 학생은 이 코드와 학교, 학번으로 들어오고, 기록은 이 수업에만 모인다. 반마다 따로 만들어도 된다.</p>
         <input id="c-title" maxlength="60" placeholder="수업 이름 (예: 1학년 3반 통합과학)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
         <input id="c-school" maxlength="60" placeholder="학교 이름 (선택)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+        <input id="c-email" type="email" maxlength="120" placeholder="선생님 이메일 (수업 코드를 받을 주소)" autocomplete="email" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
         <div class="grid grid-cols-2 gap-2">
           <input id="c-pw1" type="password" placeholder="비밀번호 (6자 이상)" autocomplete="new-password" class="px-3 py-2 rounded-xl border border-slate-300 text-sm">
           <input id="c-pw2" type="password" placeholder="비밀번호 확인" autocomplete="new-password" class="px-3 py-2 rounded-xl border border-slate-300 text-sm">
@@ -46,13 +47,21 @@
         <input id="l-pw" type="password" placeholder="비밀번호" autocomplete="current-password" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
         <button class="w-full py-2.5 rounded-xl bg-slate-800 text-white text-sm font-bold">들어가기</button>
         <p id="l-msg" class="text-xs text-rose-700"></p>
+        <details class="pt-2 border-t border-slate-100">
+          <summary class="cursor-pointer text-xs font-bold text-indigo-700">수업 코드를 잊었다면 이메일로 다시 받기</summary>
+          <div class="mt-2 flex gap-2">
+            <input id="f-email" type="email" placeholder="수업 만들 때 쓴 이메일" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm">
+            <button type="button" id="f-send" class="px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">코드 받기</button>
+          </div>
+          <p id="f-msg" class="mt-1 text-xs text-slate-600"></p>
+        </details>
       </form>
     </div>
 
     <!-- 수업 관리 화면 -->
     <div id="dash" class="hidden space-y-6">
       <div id="new-banner" class="hidden bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 text-sm text-amber-900">
-        수업이 만들어졌다. <b>수업 코드와 비밀번호를 꼭 적어 둔다.</b> 비밀번호를 잊으면 이 수업에 다시 들어올 수 없다.
+        수업이 만들어졌다. <span id="new-mail"></span> <b>비밀번호는 메일로 보내지 않으니 꼭 따로 적어 둔다.</b> 비밀번호를 잊으면 이 수업에 다시 들어올 수 없다.
       </div>
 
       <section class="bg-white rounded-2xl border-2 border-indigo-200 p-5 flex flex-wrap items-center gap-6">
@@ -72,6 +81,13 @@
             <button id="d-copy" class="px-2 py-1 rounded-lg bg-slate-800 text-white font-bold">복사</button>
           </div>
           <p class="text-[11px] text-slate-500">주소나 QR로 들어온 학생은 코드가 미리 채워져 학교와 학번만 입력하면 된다.</p>
+          <div class="flex flex-wrap items-center gap-2 text-xs pt-1">
+            <span class="font-bold text-slate-500">선생님 이메일</span>
+            <span id="d-email" class="mono"></span>
+            <button id="d-email-edit" class="px-2 py-1 rounded-lg border border-slate-300">바꾸기</button>
+            <button id="d-mail" class="px-2 py-1 rounded-lg bg-indigo-600 text-white font-bold">코드 메일로 받기</button>
+            <span id="d-mail-msg" class="text-slate-600"></span>
+          </div>
         </div>
         <div class="space-y-2">
           <span id="d-open-badge" class="block text-center px-3 py-1 rounded-full text-xs font-bold"></span>
@@ -203,6 +219,10 @@
     $('d-title').textContent = c.title + (c.teacherSchool ? ` · ${c.teacherSchool}` : '');
     $('d-code').textContent = c.code;
     $('d-link').textContent = studentLink();
+    $('d-email').textContent = c.teacherEmail || '(없음)';
+    $('d-mail').disabled = !c.teacherEmail || !c.mailReady;
+    $('d-mail').title = c.mailReady ? '' : '메일 발송이 아직 설정되지 않았다';
+    $('d-mail').classList.toggle('opacity-50', $('d-mail').disabled);
     $('qr').innerHTML = '';
     if (window.QRCode) new QRCode($('qr'), { text: studentLink(), width: 264, height: 264, correctLevel: QRCode.CorrectLevel.M });
     $('d-open-badge').className = `block text-center px-3 py-1 rounded-full text-xs font-bold ${c.isOpen ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'}`;
@@ -257,8 +277,10 @@
     e.preventDefault(); $('c-msg').textContent = '';
     if ($('c-pw1').value !== $('c-pw2').value) { $('c-msg').textContent = '두 비밀번호가 다릅니다.'; return; }
     try {
-      const d = await call('create', { title: $('c-title').value, school: $('c-school').value, newPassword: $('c-pw1').value });
+      const email = $('c-email').value.trim();
+      const d = await call('create', { title: $('c-title').value, school: $('c-school').value, email, newPassword: $('c-pw1').value });
       token = d.token; await enter(true);
+      $('new-mail').textContent = d.mailed ? `수업 코드 ${d.code}를 ${email}로 보냈다(받은편지함에 없으면 스팸함을 확인한다).` : `코드 메일은 보내지 못했다(${d.mailError}). 아래 코드를 직접 적어 둔다.`;
     } catch (err) { $('c-msg').textContent = err.message; }
   });
   $('f-login').addEventListener('submit', async (e) => {
@@ -267,6 +289,22 @@
     catch (err) { $('l-msg').textContent = err.message; }
   });
   $('logout').onclick = () => signOut();
+  $('f-send').onclick = async () => {
+    $('f-msg').textContent = '보내는 중…';
+    try { await call('find_codes', { email: $('f-email').value }); $('f-msg').textContent = '이 이메일로 만든 수업이 있으면 코드 목록을 보냈다. 받은편지함과 스팸함을 확인한다.'; }
+    catch (e) { $('f-msg').textContent = e.message; }
+  };
+  $('d-email-edit').onclick = async () => {
+    const em = prompt('코드를 받을 선생님 이메일', data.cls.teacherEmail || '');
+    if (em === null) return;
+    try { const d = await call('settings', { email: em }); data.cls = d.cls; renderHead(); $('d-mail-msg').textContent = '이메일을 저장했다.'; }
+    catch (e) { $('d-mail-msg').textContent = e.message; }
+  };
+  $('d-mail').onclick = async () => {
+    $('d-mail-msg').textContent = '보내는 중…';
+    try { const d = await call('send_code'); $('d-mail-msg').textContent = `${d.to}로 보냈다.`; }
+    catch (e) { $('d-mail-msg').textContent = e.message; }
+  };
 
   // ---------- 수업 관리 ----------
   $('d-copy').onclick = async () => { try { await navigator.clipboard.writeText(studentLink()); $('d-copy').textContent = '복사됨'; setTimeout(() => { $('d-copy').textContent = '복사'; }, 1500); } catch (_) {} };
