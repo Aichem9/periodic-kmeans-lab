@@ -6,9 +6,9 @@
   <meta name="robots" content="noindex" />
   <title>교사용 · 원소의 주기성 × AI 군집화(K-평균) 실습실</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="vendor/qrcode.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
-  <style>body{font-family:'Noto Sans KR',sans-serif;background:#f1f5f9;color:#0f172a}.mono{font-family:'JetBrains Mono',monospace}#qr img,#qr canvas{width:132px;height:132px}</style>
+  <style>body{font-family:'Noto Sans KR',sans-serif;background:#f1f5f9;color:#0f172a}.mono{font-family:'JetBrains Mono',monospace}#qr canvas{width:132px;height:132px;display:block}</style>
 </head>
 <body class="min-h-screen">
   <header class="bg-gradient-to-r from-slate-950 via-indigo-950 to-slate-900 text-white">
@@ -29,10 +29,9 @@
     <div id="start" class="grid md:grid-cols-2 gap-5">
       <form id="f-create" class="bg-white rounded-2xl border-2 border-indigo-200 p-6 space-y-3">
         <h2 class="text-lg font-bold">새 수업 만들기</h2>
-        <p class="text-xs text-slate-500 leading-relaxed">수업을 만들면 6자리 수업 코드가 나온다. 학생은 이 코드와 학교, 학번으로 들어오고, 기록은 이 수업에만 모인다. 반마다 따로 만들어도 된다.</p>
+        <p class="text-xs text-slate-500 leading-relaxed">수업을 만들면 6자리 수업 코드와 QR이 담긴 안내 카드 이미지가 바로 내 컴퓨터에 내려받아진다. 학생은 이 코드와 학교, 학번으로 들어오고, 기록은 이 수업에만 모인다. 반마다 따로 만들어도 된다.</p>
         <input id="c-title" maxlength="60" placeholder="수업 이름 (예: 1학년 3반 통합과학)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
         <input id="c-school" maxlength="60" placeholder="학교 이름 (선택)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
-        <input id="c-email" type="email" maxlength="120" placeholder="선생님 이메일 (수업 코드를 받을 주소)" autocomplete="email" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
         <div class="grid grid-cols-2 gap-2">
           <input id="c-pw1" type="password" placeholder="비밀번호 (6자 이상)" autocomplete="new-password" class="px-3 py-2 rounded-xl border border-slate-300 text-sm">
           <input id="c-pw2" type="password" placeholder="비밀번호 확인" autocomplete="new-password" class="px-3 py-2 rounded-xl border border-slate-300 text-sm">
@@ -47,21 +46,13 @@
         <input id="l-pw" type="password" placeholder="비밀번호" autocomplete="current-password" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
         <button class="w-full py-2.5 rounded-xl bg-slate-800 text-white text-sm font-bold">들어가기</button>
         <p id="l-msg" class="text-xs text-rose-700"></p>
-        <details class="pt-2 border-t border-slate-100">
-          <summary class="cursor-pointer text-xs font-bold text-indigo-700">수업 코드를 잊었다면 이메일로 다시 받기</summary>
-          <div class="mt-2 flex gap-2">
-            <input id="f-email" type="email" placeholder="수업 만들 때 쓴 이메일" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm">
-            <button type="button" id="f-send" class="px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">코드 받기</button>
-          </div>
-          <p id="f-msg" class="mt-1 text-xs text-slate-600"></p>
-        </details>
       </form>
     </div>
 
     <!-- 수업 관리 화면 -->
     <div id="dash" class="hidden space-y-6">
       <div id="new-banner" class="hidden bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 text-sm text-amber-900">
-        수업이 만들어졌다. <span id="new-mail"></span> <b>비밀번호는 메일로 보내지 않으니 꼭 따로 적어 둔다.</b> 비밀번호를 잊으면 이 수업에 다시 들어올 수 없다.
+        수업이 만들어졌다. 수업 코드와 QR이 담긴 <b>안내 카드 이미지를 내 컴퓨터의 다운로드 폴더에 저장했다.</b> 내려받기가 보이지 않으면 아래 '코드·QR 카드 내려받기'를 누른다. <b>비밀번호는 카드에 넣지 않으니 따로 적어 둔다.</b> 코드나 비밀번호를 잊으면 이 수업에 다시 들어올 수 없다.
       </div>
 
       <section class="bg-white rounded-2xl border-2 border-indigo-200 p-5 flex flex-wrap items-center gap-6">
@@ -81,12 +72,9 @@
             <button id="d-copy" class="px-2 py-1 rounded-lg bg-slate-800 text-white font-bold">복사</button>
           </div>
           <p class="text-[11px] text-slate-500">주소나 QR로 들어온 학생은 코드가 미리 채워져 학교와 학번만 입력하면 된다.</p>
-          <div class="flex flex-wrap items-center gap-2 text-xs pt-1">
-            <span class="font-bold text-slate-500">선생님 이메일</span>
-            <span id="d-email" class="mono"></span>
-            <button id="d-email-edit" class="px-2 py-1 rounded-lg border border-slate-300">바꾸기</button>
-            <button id="d-mail" class="px-2 py-1 rounded-lg bg-indigo-600 text-white font-bold">코드 메일로 받기</button>
-            <span id="d-mail-msg" class="text-slate-600"></span>
+          <div class="pt-1">
+            <button id="d-card" class="px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">코드·QR 카드 내려받기 (PNG)</button>
+            <span class="text-[11px] text-slate-500 ml-2">교실 화면에 띄우거나 인쇄해 학생에게 보여 줄 수 있다.</span>
           </div>
         </div>
         <div class="space-y-2">
@@ -187,6 +175,51 @@
   let token = sessionStorage.getItem(TK) || '';
   let data = null;
 
+  // ---------- QR 그리기 (qrcode-generator, MIT) ----------
+  function drawQR(ctx, text, x, y, size) {
+    const q = qrcode(0, 'M'); q.addData(text); q.make();
+    const n = q.getModuleCount(), quiet = 2, cell = size / (n + quiet * 2);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y, size, size);
+    ctx.fillStyle = '#0f172a';
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+      if (q.isDark(r, c)) ctx.fillRect(Math.floor(x + (c + quiet) * cell), Math.floor(y + (r + quiet) * cell), Math.ceil(cell), Math.ceil(cell));
+    }
+  }
+
+  // ---------- 코드·QR 안내 카드 (PNG 내려받기) ----------
+  async function downloadCard() {
+    const c = data.cls, W = 1200, H = 1600;
+    try { await Promise.all([document.fonts.load('700 40px "Noto Sans KR"'), document.fonts.load('400 40px "Noto Sans KR"'), document.fonts.load('700 40px "JetBrains Mono"')]); } catch (_) {}
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d');
+    const KR = '"Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif', MONO = '"JetBrains Mono", Consolas, monospace';
+    const fit = (text, font, max) => { let s = parseInt(font.match(/(\d+)px/)[1], 10); g.font = font; while (g.measureText(text).width > max && s > 20) { s -= 2; g.font = font.replace(/\d+px/, s + 'px'); } };
+    g.fillStyle = '#f8fafc'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#1e1b4b'; g.fillRect(0, 0, W, 300);
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    g.fillStyle = '#c7d2fe'; g.font = `500 34px ${KR}`; g.fillText('원소의 주기성 × AI 군집화(K-평균) 실습실', W / 2, 92);
+    g.fillStyle = '#ffffff'; fit(c.title, `700 64px ${KR}`, W - 120); g.fillText(c.title, W / 2, 190);
+    if (c.teacherSchool) { g.fillStyle = '#a5b4fc'; g.font = `400 34px ${KR}`; g.fillText(c.teacherSchool, W / 2, 252); }
+    g.fillStyle = '#4338ca'; g.font = `700 34px ${KR}`; g.fillText('수업 코드', W / 2, 380);
+    g.fillStyle = '#eef2ff'; g.beginPath(); g.roundRect(200, 405, 800, 170, 28); g.fill();
+    g.fillStyle = '#312e81'; g.font = `700 104px ${MONO}`;
+    const code = c.code.split('').join(' '); g.fillText(code, W / 2, 535);
+    drawQR(g, studentLink(), 300, 620, 600);
+    g.strokeStyle = '#c7d2fe'; g.lineWidth = 4; g.strokeRect(300, 620, 600, 600);
+    g.fillStyle = '#0f172a'; g.font = `700 38px ${KR}`; g.fillText('휴대폰 카메라로 QR을 찍고, 학교와 학번을 입력한다', W / 2, 1300);
+    g.fillStyle = '#334155'; g.font = `400 30px ${KR}`; g.fillText('또는 아래 주소에 들어가 수업 코드를 입력한다', W / 2, 1352);
+    g.fillStyle = '#4338ca'; fit(location.host, `700 40px ${MONO}`, W - 120); g.fillText(location.host, W / 2, 1412);
+    g.fillStyle = '#e2e8f0'; g.fillRect(80, 1460, W - 160, 2);
+    g.fillStyle = '#64748b'; g.font = `400 26px ${KR}`;
+    g.fillText(`교사 화면: ${location.host}/teacher.html  ·  만든 날 ${new Date(c.createdAt || Date.now()).toLocaleDateString('ko-KR')}`, W / 2, 1515);
+    g.fillText('교사 비밀번호는 이 카드에 넣지 않는다.', W / 2, 1558);
+    const safe = c.title.replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 30);
+    const a = document.createElement('a');
+    a.download = `수업코드_${c.code}_${safe}.png`;
+    a.href = cv.toDataURL('image/png');
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+
   async function call(action, extra = {}) {
     const res = await fetch('/api/teacher', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, token, ...extra }) });
     const d = await res.json().catch(() => ({}));
@@ -219,12 +252,9 @@
     $('d-title').textContent = c.title + (c.teacherSchool ? ` · ${c.teacherSchool}` : '');
     $('d-code').textContent = c.code;
     $('d-link').textContent = studentLink();
-    $('d-email').textContent = c.teacherEmail || '(없음)';
-    $('d-mail').disabled = !c.teacherEmail || !c.mailReady;
-    $('d-mail').title = c.mailReady ? '' : '메일 발송이 아직 설정되지 않았다';
-    $('d-mail').classList.toggle('opacity-50', $('d-mail').disabled);
     $('qr').innerHTML = '';
-    if (window.QRCode) new QRCode($('qr'), { text: studentLink(), width: 264, height: 264, correctLevel: QRCode.CorrectLevel.M });
+    const qc = document.createElement('canvas'); qc.width = qc.height = 264;
+    drawQR(qc.getContext('2d'), studentLink(), 0, 0, 264); $('qr').appendChild(qc);
     $('d-open-badge').className = `block text-center px-3 py-1 rounded-full text-xs font-bold ${c.isOpen ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'}`;
     $('d-open-badge').textContent = c.isOpen ? '학생 입장 열림' : '학생 입장 닫힘';
     $('d-open').className = `w-full px-3 py-2 rounded-xl border text-xs font-bold ${c.isOpen ? 'border-slate-300' : 'border-emerald-400 text-emerald-700'}`;
@@ -277,10 +307,9 @@
     e.preventDefault(); $('c-msg').textContent = '';
     if ($('c-pw1').value !== $('c-pw2').value) { $('c-msg').textContent = '두 비밀번호가 다릅니다.'; return; }
     try {
-      const email = $('c-email').value.trim();
-      const d = await call('create', { title: $('c-title').value, school: $('c-school').value, email, newPassword: $('c-pw1').value });
+      const d = await call('create', { title: $('c-title').value, school: $('c-school').value, newPassword: $('c-pw1').value });
       token = d.token; await enter(true);
-      $('new-mail').textContent = d.mailed ? `수업 코드 ${d.code}를 ${email}로 보냈다(받은편지함에 없으면 스팸함을 확인한다).` : `코드 메일은 보내지 못했다(${d.mailError}). 아래 코드를 직접 적어 둔다.`;
+      await downloadCard();
     } catch (err) { $('c-msg').textContent = err.message; }
   });
   $('f-login').addEventListener('submit', async (e) => {
@@ -289,24 +318,9 @@
     catch (err) { $('l-msg').textContent = err.message; }
   });
   $('logout').onclick = () => signOut();
-  $('f-send').onclick = async () => {
-    $('f-msg').textContent = '보내는 중…';
-    try { await call('find_codes', { email: $('f-email').value }); $('f-msg').textContent = '이 이메일로 만든 수업이 있으면 코드 목록을 보냈다. 받은편지함과 스팸함을 확인한다.'; }
-    catch (e) { $('f-msg').textContent = e.message; }
-  };
-  $('d-email-edit').onclick = async () => {
-    const em = prompt('코드를 받을 선생님 이메일', data.cls.teacherEmail || '');
-    if (em === null) return;
-    try { const d = await call('settings', { email: em }); data.cls = d.cls; renderHead(); $('d-mail-msg').textContent = '이메일을 저장했다.'; }
-    catch (e) { $('d-mail-msg').textContent = e.message; }
-  };
-  $('d-mail').onclick = async () => {
-    $('d-mail-msg').textContent = '보내는 중…';
-    try { const d = await call('send_code'); $('d-mail-msg').textContent = `${d.to}로 보냈다.`; }
-    catch (e) { $('d-mail-msg').textContent = e.message; }
-  };
 
   // ---------- 수업 관리 ----------
+  $('d-card').onclick = () => downloadCard();
   $('d-copy').onclick = async () => { try { await navigator.clipboard.writeText(studentLink()); $('d-copy').textContent = '복사됨'; setTimeout(() => { $('d-copy').textContent = '복사'; }, 1500); } catch (_) {} };
   $('d-open').onclick = () => settings({ isOpen: !data.cls.isOpen }, data.cls.isOpen ? '학생 입장을 닫았다. 이미 들어온 학생은 계속 활동할 수 있다.' : '학생 입장을 열었다.');
   $('d-rename').onclick = () => { const t = prompt('새 수업 이름', data.cls.title); if (t) settings({ title: t }, '수업 이름을 바꿨다.'); };
